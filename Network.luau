@@ -9,9 +9,15 @@ export type EventNames = eventnames1|eventnames2|eventnames3
 -- development stuff
 export type events = RemoteEvent|RemoteFunction|BindableEvent|BindableFunction
 
+export type NetworkConnectionOptions = {
+    Ratelimit :number?,
+    RateInterval:number?,
+}
+
 export type NetworkEventConfig = {
-        RegisteredEvent:events,
-        Callback:(...any) -> ...any,
+    RegisteredEvent:events,
+    Callback:(...any) -> ...any,
+    Options : NetworkConnectionOptions,
 }
 
 export type NetworkEventsData = {
@@ -28,10 +34,17 @@ export type Network = {
     Events : NetworkEventsData
 }
 
+
+type RateData = {
+    Count: number,
+    Time: number,
+}
+
 -- silly variables
 local Network = {} :: Network
+local DataStoreService = game:GetService("DataStoreService")
 local RunService = game:GetService("RunService")
-
+local Ratelimits: {[Player]: {[string]: RateData}} = {}
 -- functions
 
 local function _GetEventName(Name:string)
@@ -49,14 +62,45 @@ local function _GetEventName(Name:string)
     return e[n]
 end
 
-function Network:SetConnection(Name:string, Event:EventNames, Callbackk:(...any) -> ...any)
+local function _CheckRate(plr:Player,Name:string,Opts:NetworkConnectionOptions):boolean
+    if not Opts or not Opts.Ratelimit then
+        return true
+    end
+    local now = os.clock()
+    if not Ratelimits[plr] then
+        Ratelimits[plr] = {}
+    end
+    if not Ratelimits[plr][Name] or now - Ratelimits[plr][Name].Time >= Opts.RateInterval then
+        Ratelimits[plr][Name] = {
+            Count = 0,
+            Time = now,
+        }
+    end
+    if Ratelimits[plr][Name].Count >= Opts.Ratelimit then
+        return false
+    end
+    Ratelimits[plr][Name].Count += 1
+    return true
+end
+
+function Network:SetConnection(Name:string, Event:EventNames, Callbackk:(...any) -> ...any,Opts:NetworkConnectionOptions)
     assert(Network.Events, "Network wasn't initialized yet, Please initialize it.")
     assert(typeof(Callbackk) == "function","Invalid callback function")
+    assert(typeof(Name)=="string","Name isnt a string")
     local _EventName = _GetEventName(Event)
     assert(_EventName,`Invalid Event({Event}), got {_EventName}`)
+    if Opts then
+        local Ratelimit = Opts.Ratelimit
+        local RateInterval = Opts.RateInterval
+        assert(Ratelimit ~= nil, "Missing rate limit")
+        assert(Ratelimit >= 1 and Ratelimit < math.huge and Ratelimit % 1 == 0, "Invalid rate limit")
+        assert(RateInterval ~= nil, "Missing rate limit")
+        assert(RateInterval >= 1 and RateInterval < math.huge, "Invalid rate interval")
+    end
     Network.Events.RegisteredConnection[Name] = {
         RegisteredEvent = Network.Events.RegisteredInstances[_EventName],
-        Callback = Callbackk
+        Callback = Callbackk,
+        Options = Opts or {}
     }
 end
 
@@ -88,6 +132,7 @@ end
 function Network:FireConnection(arg1:Player|string,arg2:string|EventNames, ...:any)
     assert(Network.Events, "Network wasn't initialized yet, Please initialize it.")
     if typeof(arg1) == "Instance" then
+        assert(typeof(arg2)=="string","Name isnt a string")
         assert(RunService:IsServer(),"Player objects should not be passed on the client.")
         local _EventName = _GetEventName(select(1,...))
         assert(_EventName, "Invalid event type.")
@@ -99,6 +144,7 @@ function Network:FireConnection(arg1:Player|string,arg2:string|EventNames, ...:a
             error("Bindables dont require a player.")
         end
     else
+         assert(typeof(arg1)=="string","Name isnt a string")
         local _EventName = _GetEventName(arg2)
         assert(_EventName, "Invalid event type.")
         if _EventName == "RemoteEvent" then
