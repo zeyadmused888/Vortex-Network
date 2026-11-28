@@ -60,6 +60,31 @@ function Network:SetConnection(Name:string, Event:EventNames, Callbackk:(...any)
     }
 end
 
+function Network:RemoveConnection(Name:string, Event:EventNames) : boolean
+    assert(Network.Events, "Network wasn't initialized yet, Please initialize it.")
+    if not Network.Events.RegisteredConnection[Name] then
+        warn("Invalid connection")
+        return false
+    end
+    Network.Events.RegisteredConnection[Name] = nil
+    return true
+end
+
+function Network:HasConnection(Name:string, Event:EventNames) : boolean
+    assert(Network.Events, "Network wasn't initialized yet, Please initialize it.")
+    if not Network.Events.RegisteredConnection[Name] then
+        return false
+    else
+        return true
+    end
+end
+
+function Network:FireAllClients(Name:string, ...:any)
+    assert(Network.Events, "Network wasn't initialized yet, Please initialize it.")
+    assert(RunService:IsServer(),"FireAllClients only able to be used on the server")
+    Network.Events.RegisteredInstances.RemoteEvent:FireAllClients(Name,...)
+end
+
 function Network:FireConnection(arg1:Player|string,arg2:string|EventNames, ...:any)
     assert(Network.Events, "Network wasn't initialized yet, Please initialize it.")
     if typeof(arg1) == "Instance" then
