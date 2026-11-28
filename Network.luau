@@ -28,7 +28,9 @@ export type Network = {
     Events : NetworkEventsData
 }
 
+-- silly variables
 local Network = {} :: Network
+local RunService = game:GetService("RunService")
 
 -- functions
 
@@ -48,14 +50,42 @@ local function _GetEventName(Name:string)
 end
 
 function Network:SetConnection(Name:string, Event:EventNames, Callbackk:(...any) -> ...any)
-    assert(typeof(Callbackk) == "function","Invalid callback function")
     assert(Network.Events, "Network wasn't initialized yet, Please initialize it.")
-    local _EventName = string.lower(Event):gsub("_","")
+    assert(typeof(Callbackk) == "function","Invalid callback function")
+    local _EventName = _GetEventName(Event)
     assert(_EventName,`Invalid Event({Event}), got {_EventName}`)
     Network.Events.RegisteredConnection[Name] = {
-        RegisteredEvent = Network.Events.RegisteredInstances[_GetEventName(_EventName)],
+        RegisteredEvent = Network.Events.RegisteredInstances[_EventName],
         Callback = Callbackk
     }
+end
+
+function Network:FireConnection(arg1:Player|string,arg2:string|EventNames, ...:any)
+    assert(Network.Events, "Network wasn't initialized yet, Please initialize it.")
+    if typeof(arg1) == "Instance" then
+        assert(RunService:IsServer(),"Player objects should not be passed on the client.")
+        local _EventName = _GetEventName(select(1,...))
+        assert(_EventName, "Invalid event type.")
+        if _EventName == "RemoteEvent" then
+            Network.Events.RegisteredInstances.RemoteEvent:FireClient(arg1, arg2, select(2, ...))
+        elseif _EventName == "RemoteFunction" then
+            return Network.Events.RegisteredInstances.RemoteFunction:InvokeClient(arg1, arg2, select(2, ...))
+        else
+            error("Bindables dont require a player.")
+        end
+    else
+        local _EventName = _GetEventName(arg2)
+        assert(_EventName, "Invalid event type.")
+        if _EventName == "RemoteEvent" then
+            Network.Events.RegisteredInstances.RemoteEvent:FireServer(arg1, ...)
+        elseif _EventName == "RemoteFunction" then
+            return Network.Events.RegisteredInstances.RemoteFunction:InvokeServer(arg1, ...)
+        elseif _EventName == "BindableEvent" then
+            Network.Events.RegisteredInstances.BindableEvent:Fire(arg1, ...)
+        elseif _EventName == "BindableFunction" then
+            return Network.Events.RegisteredInstances.BindableFunction:Invoke(arg1, ...)
+        end
+    end
 end
 
 function Network:Initialize()
@@ -63,7 +93,7 @@ function Network:Initialize()
         warn("Network already initialized")
         return
     end
-    if game:GetService("RunService"):IsServer() then
+    if RunService:IsServer() then
         Network.Events = {
             RegisteredInstances = {},
             RegisteredConnection = {},
@@ -77,14 +107,16 @@ function Network:Initialize()
         Network.Events.RegisteredInstances.BindableFunction.OnInvoke = function(_Name, ...)
             local _connection = Network.Events.RegisteredConnection[_Name]
             if _connection and _connection.RegisteredEvent == Network.Events.RegisteredInstances.BindableFunction then
-                _connection.Callback(...)
+                return _connection.Callback(...)
             end
+            return nil
         end
         Network.Events.RegisteredInstances.RemoteFunction.OnServerInvoke = function(plr,_Name, ...)
             local _connection = Network.Events.RegisteredConnection[_Name]
             if _connection and _connection.RegisteredEvent == Network.Events.RegisteredInstances.RemoteFunction then
-                _connection.Callback(plr,...)
+                return _connection.Callback(plr,...)
             end
+            return nil
         end
         Network.Events.RegisteredInstances.RemoteEvent.OnServerEvent:Connect(function(plr,_Name,...)
             local _connection = Network.Events.RegisteredConnection[_Name]
@@ -98,7 +130,7 @@ function Network:Initialize()
                 _connection.Callback(...)
             end
         end)
-    elseif game:GetService("RunService"):IsClient() then
+    elseif RunService:IsClient() then
         Network.Events = {
             RegisteredInstances = {},
             RegisteredConnection = {},
