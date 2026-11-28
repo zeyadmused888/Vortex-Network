@@ -60,7 +60,7 @@ function Network:SetConnection(Name:string, Event:EventNames, Callbackk:(...any)
     }
 end
 
-function Network:RemoveConnection(Name:string, Event:EventNames) : boolean
+function Network:RemoveConnection(Name:string) : boolean
     assert(Network.Events, "Network wasn't initialized yet, Please initialize it.")
     if not Network.Events.RegisteredConnection[Name] then
         warn("Invalid connection")
@@ -70,7 +70,7 @@ function Network:RemoveConnection(Name:string, Event:EventNames) : boolean
     return true
 end
 
-function Network:HasConnection(Name:string, Event:EventNames) : boolean
+function Network:HasConnection(Name:string) : boolean
     assert(Network.Events, "Network wasn't initialized yet, Please initialize it.")
     if not Network.Events.RegisteredConnection[Name] then
         return false
