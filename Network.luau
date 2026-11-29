@@ -31,7 +31,8 @@ export type NetworkEventsData = {
 }
 
 export type Network = {
-    Events : NetworkEventsData
+    Events : NetworkEventsData,
+    Connections: {RBXScriptConnection},
 }
 
 
@@ -62,9 +63,9 @@ local function _GetEventName(Name:string)
     return e[n]
 end
 
-local function _CheckRate(plr:Player,Name:string,Opts:NetworkConnectionOptions):boolean
+local function _CheckRate(plr:Player,Name:string,Opts:NetworkConnectionOptions?):boolean
     if not Opts or not Opts.Ratelimit then
-        return true
+        return false
     end
     local now = os.clock()
     if not Ratelimits[plr] then
@@ -77,10 +78,10 @@ local function _CheckRate(plr:Player,Name:string,Opts:NetworkConnectionOptions):
         }
     end
     if Ratelimits[plr][Name].Count >= Opts.Ratelimit then
-        return false
+        return true
     end
     Ratelimits[plr][Name].Count += 1
-    return true
+    return false
 end
 
 function Network:SetConnection(Name:string, Event:EventNames, Callbackk:(...any) -> ...any,Opts:NetworkConnectionOptions)
@@ -169,6 +170,7 @@ function Network:Initialize()
             RegisteredInstances = {},
             RegisteredConnection = {},
         } :: NetworkEventsData
+        Network.Connections = {}
         for v, i in {"RemoteEvent","RemoteFunction","BindableEvent","BindableFunction"} do
             local Event = Instance.new(i,script)
             Network.Events.RegisteredInstances[i] = Event
@@ -181,31 +183,43 @@ function Network:Initialize()
                 return _connection.Callback(...)
             end
             return nil
-        end
+        end 
         Network.Events.RegisteredInstances.RemoteFunction.OnServerInvoke = function(plr,_Name, ...)
             local _connection = Network.Events.RegisteredConnection[_Name]
             if _connection and _connection.RegisteredEvent == Network.Events.RegisteredInstances.RemoteFunction then
+                local ratelimited = _CheckRate(plr,_Name,_connection.Options)
+                if ratelimited then
+                    return false, "RATE LIMITED"
+                end
                 return _connection.Callback(plr,...)
             end
             return nil
         end
-        Network.Events.RegisteredInstances.RemoteEvent.OnServerEvent:Connect(function(plr,_Name,...)
+       table.insert(Network.Connections, Network.Events.RegisteredInstances.RemoteEvent.OnServerEvent:Connect(function(plr,_Name,...)
             local _connection = Network.Events.RegisteredConnection[_Name]
             if _connection and _connection.RegisteredEvent == Network.Events.RegisteredInstances.RemoteEvent then
+                local ratelimited = _CheckRate(plr,_Name,_connection.Options)
+                if ratelimited then
+                    return
+                end
                 _connection.Callback(plr,...)
             end
-        end)
-        Network.Events.RegisteredInstances.BindableEvent.Event:Connect(function(_Name,...)
+        end))
+        table.insert(Network.Connections, Network.Events.RegisteredInstances.BindableEvent.Event:Connect(function(_Name,...)
             local _connection = Network.Events.RegisteredConnection[_Name]
             if _connection and _connection.RegisteredEvent == Network.Events.RegisteredInstances.BindableEvent then
                 _connection.Callback(...)
             end
-        end)
+        end))
+        table.insert(Network.Connections,game:GetService("Players").PlayerRemoving:Connect(function(plr)
+            Ratelimits[plr] = nil
+        end))
     elseif RunService:IsClient() then
         Network.Events = {
             RegisteredInstances = {},
             RegisteredConnection = {},
         } :: NetworkEventsData
+        Network.Connections = {}
         local e = {"RemoteEvent","RemoteFunction","BindableEvent","BindableFunction"}
         for v, i in e do
             Network.Events.RegisteredInstances[i] = script:WaitForChild(i,10)
@@ -222,23 +236,54 @@ function Network:Initialize()
         Network.Events.RegisteredInstances.RemoteFunction.OnClientInvoke = function(_Name, ...)
             local _connection = Network.Events.RegisteredConnection[_Name]
             if _connection and _connection.RegisteredEvent == Network.Events.RegisteredInstances.RemoteFunction then
+                local ratelimited = _CheckRate(game:GetService("Players").LocalPlayer,_Name,_connection.Options)
+                if ratelimited then
+                    return false, "RATE LIMITED"
+                end
                 return _connection.Callback(...)
             end
             return nil
         end
-        Network.Events.RegisteredInstances.RemoteEvent.OnClientEvent:Connect(function(_Name,...)
+        table.insert(Network.Connections, Network.Events.RegisteredInstances.RemoteEvent.OnClientEvent:Connect(function(_Name,...)
             local _connection = Network.Events.RegisteredConnection[_Name]
             if _connection and _connection.RegisteredEvent == Network.Events.RegisteredInstances.RemoteEvent then
+                local ratelimited = _CheckRate(game:GetService("Players").LocalPlayer,_Name,_connection.Options)
+                if ratelimited then
+                    return 
+                end
                 _connection.Callback(...)
             end
-        end)
-        Network.Events.RegisteredInstances.BindableEvent.Event:Connect(function(_Name,...)
+        end))
+        table.insert(Network.Connections, Network.Events.RegisteredInstances.BindableEvent.Event:Connect(function(_Name,...)
             local _connection = Network.Events.RegisteredConnection[_Name]
             if _connection and _connection.RegisteredEvent == Network.Events.RegisteredInstances.BindableEvent then
                 _connection.Callback(...)
             end
-        end)
+        end))
     end
+end
+
+function Network:Destroy()
+    assert(Network.Events,"Initialize Network first before destroying")
+    if RunService:IsServer() then
+        Network.Events.RegisteredInstances.RemoteFunction.OnServerInvoke = nil
+    else
+        Network.Events.RegisteredInstances.RemoteFunction.OnClientInvoke = nil
+    end
+    Network.Events.RegisteredInstances.BindableFunction.OnInvoke = nil
+    if RunService:IsServer() then
+        for _, i in Network.Events.RegisteredInstances do
+            i:Destroy()
+        end
+    end
+    for _, i in Network.Connections do
+        i:Disconnect()
+    end
+    table.clear(Network.Connections)
+    table.clear(Network.Events.RegisteredConnection)
+    table.clear(Network.Events.RegisteredInstances)
+    table.clear(Ratelimits)
+    Network.Events = nil
 end
 
 return Network
