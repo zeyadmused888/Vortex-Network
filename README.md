@@ -1,5 +1,5 @@
 # Vortex Network
-A networking system designed to help people develop games on playvortex.io
+A networking system designed to help people develop games on [Vortex](https://playvortex.io).
 
 ## Features
 - Supports multiple namings of events and functions
@@ -11,7 +11,7 @@ A networking system designed to help people develop games on playvortex.io
 
 ## Installation
 
-Install the .vrtx file from the releases and implement it into your game!
+Install the `.vrtx` file from the [Releases](../../releases/latest) and implement it into your game!
 
 ## How to use
 
@@ -96,6 +96,11 @@ Network:FireConnection(Player, "Example", "RemoteEvent", "Test") -- replace "Pla
 
 It's also case insensitive
 
-# License
+## Feedback
 
-Licensed under the MIT License.
+Wanna suggest something or found a bug?
+Open an [Issue](../../issues).
+
+## License
+
+Licensed under the [MIT License](LICENSE).
